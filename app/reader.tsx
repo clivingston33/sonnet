@@ -582,7 +582,12 @@ function Saved<T extends { added: number }>({
 
 type Found = { cfi: string; excerpt: string };
 /** A looked-up word. `meanings` is missing while it is fetched and null when that failed. */
-type Defined = { word: string; phonetic?: string; meanings?: { part: string; definitions: string[] }[] | null };
+type Defined = {
+  word: string;
+  phonetic?: string;
+  audio?: string;
+  meanings?: { part: string; definitions: { text: string; example?: string }[]; synonyms: string[] }[] | null;
+};
 /**
  * A book's pages may not run scripts of their own. Their frames have to allow scripts (see
  * `allowScriptedContent` below), so each page carries this policy instead.
@@ -909,7 +914,7 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
     const found = (d: Defined) => setDefined((now) => (now?.word === word ? d : now)); // unless another word was asked for since
     fetch(`/api/define?word=${encodeURIComponent(word)}`)
       .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((body) => found({ word, phonetic: body.phonetic, meanings: body.meanings }))
+      .then((body) => found({ word, phonetic: body.phonetic, audio: body.audio, meanings: body.meanings }))
       .catch(() => found({ word, meanings: null }));
   };
 
@@ -985,8 +990,17 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
     ),
     Definition: defined && (
       <div className="px-2 text-[13.500px]">
-        <p className="text-[17px] font-bold">
+        <p className="flex items-center gap-2 text-[17px] font-bold">
           {defined.word} <span className="text-[13px] font-normal text-[#a0a0a0]">{defined.phonetic}</span>
+          {defined.audio && (
+            <button
+              aria-label={`Hear ${defined.word}`}
+              onClick={() => new Audio(defined.audio).play().catch(() => {})}
+              className="flex size-8 items-center justify-center rounded-full text-[#a0a0a0] hover:bg-white/10"
+            >
+              <Icon name="volume" className="size-[18px]" />
+            </button>
+          )}
         </p>
         {defined.meanings === undefined ? (
           <p className={emptyClass}>Looking it up…</p>
@@ -999,10 +1013,16 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
             <div key={i}>
               <p className={groupLabel}>{meaning.part}</p>
               <ol className="list-decimal space-y-1 pl-6">
-                {meaning.definitions.map((text) => (
-                  <li key={text}>{text}</li>
+                {meaning.definitions.map((d) => (
+                  <li key={d.text}>
+                    {d.text}
+                    {d.example && <p className="text-[#a0a0a0] italic">“{d.example}”</p>}
+                  </li>
                 ))}
               </ol>
+              {meaning.synonyms.length > 0 && (
+                <p className="mt-1 pl-6 text-[#a0a0a0]">Similar: {meaning.synonyms.join(", ")}</p>
+              )}
             </div>
           ))
         )}
