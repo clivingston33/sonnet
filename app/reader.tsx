@@ -1089,13 +1089,20 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
             <div
               role="toolbar"
               aria-label={existing ? "Highlight" : "Selected text"}
-              // Under the text where there is room: a phone's own Copy menu sits above it.
               className="fixed z-20 flex -translate-x-1/2 items-center gap-[2px] rounded-full border border-white/15 bg-[#222] p-[5px] text-[#f2f2f2] shadow-2xl"
-              style={{
-                left: Math.min(Math.max(pop.x, 165), window.innerWidth - 165),
-                top:
-                  pop.bottom + 62 < window.innerHeight ? pop.bottom + 10 : Math.max(8, pop.top - 58),
-              }}
+              style={
+                // A phone puts its own Copy / Look Up menu right above or below selected text, wherever there
+                // is room. So there this one keeps to the far edge of the screen, where that menu never is.
+                // (A tapped highlight selects nothing, so no menu comes up and it stays beside the text.)
+                !existing && matchMedia("(pointer: coarse)").matches
+                  ? pop.top + pop.bottom > window.innerHeight
+                    ? { left: "50%", top: "calc(64px + env(safe-area-inset-top))" } // under the reader's own buttons
+                    : { left: "50%", bottom: "calc(16px + env(safe-area-inset-bottom))" }
+                  : {
+                      left: Math.min(Math.max(pop.x, 165), window.innerWidth - 165),
+                      top: pop.bottom + 62 < window.innerHeight ? pop.bottom + 10 : Math.max(8, pop.top - 58),
+                    }
+              }
             >
               {Object.entries(HIGHLIGHTS).map(([name, hex]) => (
                 <button
