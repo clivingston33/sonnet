@@ -8,6 +8,7 @@ import {
   hashPassword,
   familyMembers,
   familyOf,
+  renewFamilyCode,
   startSession,
   switchProfile,
 } from "../../server/auth";
@@ -139,7 +140,10 @@ export async function POST(req: Request) {
       setting("setup", "pending");
       db.prepare("UPDATE users SET admin = 0 WHERE username LIKE 'guest-%@local'").run(); // guests ran it until now
     }
-    if (joining) db.prepare("UPDATE users SET family = ? WHERE id = ?").run(joining.id, id);
+    if (joining) {
+      db.prepare("UPDATE users SET family = ? WHERE id = ?").run(joining.id, id);
+      renewFamilyCode(joining.id);
+    }
     return signIn(id, body.remember === true);
   }
 
@@ -282,6 +286,11 @@ export async function POST(req: Request) {
       return fail("No family has that code.", 404);
     }
     db.prepare("UPDATE users SET family = ? WHERE id = ?").run(target.id, user.account);
+    renewFamilyCode(target.id);
+    return Response.json({ ok: true });
+  }
+  if (body.action === "newFamilyCode") {
+    renewFamilyCode(familyOf(user.account).id);
     return Response.json({ ok: true });
   }
   // Leaves the family for a new one of its own, with a new code.

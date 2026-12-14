@@ -216,6 +216,16 @@ function Shell({
     turnRef.current = onTurn;
   });
   const [swiped] = useState(() => swipe((by) => turnRef.current?.(by)));
+  // The browser's own bar (and a phone's status bar, where it follows the page) takes the page's colour.
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!meta) return;
+    const app = meta.content;
+    meta.content = tone.bg;
+    return () => {
+      meta.content = app;
+    };
+  }, [tone.bg]);
   const light = prefs?.light ?? 100;
   const contrast = prefs?.contrast ?? 100;
   return (

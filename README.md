@@ -154,7 +154,8 @@ description, series, tags) belong to that person's profile. Signing in with the 
 always opens the account's own profile.
 
 **Families.** Every account has a six-digit family code (Settings → Account). Someone who enters
-it when creating their account, or in their own settings, joins that family. Shared shelves,
+it when creating their account, or in their own settings, joins that family. A code works once:
+it changes when someone joins, and New Code replaces it at any time. Shared shelves,
 recommendations and the "what others are reading" list on Home stay inside a family. A profile
 can turn off sharing its reading.
 

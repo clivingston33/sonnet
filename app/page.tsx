@@ -1210,17 +1210,37 @@ function ImportSheet({ onClose }: { onClose: () => void }) {
 function SettingRow({
   title,
   text,
+  help,
   children,
 }: {
   title: string;
   text?: string;
+  help?: string; // the fine print, behind a question mark beside the title
   children: ReactNode;
 }) {
   return (
     // The control sits to the right of the text, and goes under it only when there is no room beside.
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
-      <div className="min-w-0 flex-1 basis-[240px]">
-        <p className="text-[14px] font-bold">{title}</p>
+      <div className="min-w-0 flex-1 basis-[180px]">
+        <p className="flex items-center gap-[6px] text-[14px] font-bold">
+          {title}
+          {help && (
+            // Shown on hover, and on focus so a tap or the keyboard brings it up too.
+            <button
+              type="button"
+              aria-label={`About ${title}`}
+              className="group relative cursor-help text-[#8c8c8c] hover:text-white focus:text-white"
+            >
+              <Icon name="help" className="size-4" />
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute top-full left-0 z-10 mt-1 hidden w-[260px] rounded-lg border border-white/15 bg-[#1b1b1b] px-3 py-2 text-left text-[12px] leading-[17px] font-normal text-[#e0e0e0] shadow-2xl group-hover:block group-focus:block"
+              >
+                {help}
+              </span>
+            </button>
+          )}
+        </p>
         {text && <p className="mt-[2px] text-[13px] leading-[19px] text-[#a0a0a0]">{text}</p>}
       </div>
       {children}
@@ -1286,6 +1306,7 @@ function LibraryFolders({ onChange }: { onChange?: (added: number | null) => voi
       <SettingRow
         title="Add a folder"
         text="On the server’s computer. Sonnet only reads it."
+        help="Sonnet reads the books where they are and picks up new ones. It never changes or deletes your files."
       >
         <form
           className="flex flex-wrap gap-2"
@@ -1450,7 +1471,7 @@ const HELP: [string, string][] = [
   ],
   [
     "Sharing with the others",
-    "New Shelf in the sidebar asks whether the shelf is just for you or shared with your family; a shelf’s ••• menu can share it later or stop sharing. Everyone in your family sees a shared shelf and can add books to it from a book’s ••• menu. Recommend To in the same menu puts a book on a family member’s Home page, and Home shows what they are reading and recently finished; turn off Share my reading under Settings → Account to keep yours private. Your family’s six-digit code is under Settings → Account: someone enters it when creating their account, or there, to join.",
+    "New Shelf in the sidebar asks whether the shelf is just for you or shared with your family; a shelf’s ••• menu can share it later or stop sharing. Everyone in your family sees a shared shelf and can add books to it from a book’s ••• menu. Recommend To in the same menu puts a book on a family member’s Home page, and Home shows what they are reading and recently finished; turn off Share my reading under Settings → Account to keep yours private. Your family’s six-digit code is under Settings → Account: someone enters it when creating their account, or there, to join. A code works once; it changes when someone joins, and New Code replaces it at any time.",
   ],
   [
     "Reading offline",
@@ -1494,39 +1515,49 @@ const SETTINGS_TABS: [id: string, label: string, icon: IconName][] = [
   ["help", "Help", "help"],
   ["about", "About", "doc"],
 ];
-/** A group of settings: an outlined card with a line between its rows, as in the setup sheet. */
-const cardClass = "mx-5 divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10";
-/** A heading inside the card, over the rows that belong together. */
-const groupTitle = "bg-white/5 px-5 py-2 text-[12px] font-bold text-[#a0a0a0]";
+/** A tab's settings: plain rows with a line between them. */
+const rowsClass = "divide-y divide-white/10";
 // Kept in this browser. NEWS_SEEN: the version whose news was last shown. NEWS_OFF: never show them.
 // ponytail: per device, so each of a reader's devices shows the news once; make it a synced setting if that grates.
 const NEWS_SEEN = "news-seen";
 const NEWS_OFF = "news-off";
 
+/** A version's changes: each thing in bold, with a line about it underneath. */
+function Changes({ items }: { items: [string, string][] }) {
+  return (
+    <dl className="space-y-3 text-[14px] leading-[20px]">
+      {items.map(([title, text]) => (
+        <div key={title}>
+          <dt className="font-bold">{title}</dt>
+          <dd className="text-[#a0a0a0]">{text}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** What the newest version brought, shown once after an update. */
 function WhatsNew({ onClose }: { onClose: () => void }) {
   const [{ version, items }] = CHANGES;
+  const [never, setNever] = useState(false);
+  const close = () => {
+    if (never) localStorage.setItem(NEWS_OFF, "1");
+    onClose();
+  };
   return (
-    <Sheet label="What’s new" onClose={onClose} className="w-[560px] max-w-[calc(100%-32px)]">
+    <Sheet label="What’s new" onClose={close} className="w-[520px] max-w-[calc(100%-32px)]">
       <div className={`${sheetClass} !pt-8`}>
         <p className="text-[12px] font-bold text-[#a0a0a0]">Version {version}</p>
-        <h2 className="mt-1 font-serif text-[24px] font-bold">What’s New</h2>
-        <ul className="mt-4 max-h-[50vh] list-disc space-y-2 overflow-y-auto pl-5 text-[14px] leading-[20px] text-[#d0d0d0]">
-          {items.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-        <div className="mt-7 flex flex-wrap justify-end gap-3">
-          <button
-            onClick={() => {
-              localStorage.setItem(NEWS_OFF, "1");
-              onClose();
-            }}
-            className={`${controlClass} !h-[36px] !rounded-full !px-6`}
-          >
-            Never Show Again
-          </button>
-          <button onClick={onClose} className={`${primaryClass} h-[36px] px-8`}>
+        <h2 className="mt-1 mb-5 font-serif text-[24px] font-bold">What’s New</h2>
+        <div className="max-h-[50vh] overflow-y-auto">
+          <Changes items={items} />
+        </div>
+        <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+          <label className="flex items-center gap-2 text-[13px] text-[#a0a0a0]">
+            <input type="checkbox" checked={never} onChange={(e) => setNever(e.target.checked)} />
+            Don’t show this again
+          </label>
+          <button onClick={close} className={`${primaryClass} h-[36px] px-8`}>
             Got It
           </button>
         </div>
@@ -1575,20 +1606,28 @@ function Family() {
         text={
           others.length
             ? `In your family: ${others.map((m) => m.name).join(", ")}.`
-            : "Someone enters it to join your family."
+            : "Works once: it changes each time someone joins."
         }
       >
-        <span
-          aria-label="Family code"
-          className="rounded-lg bg-white/10 px-4 py-[6px] font-mono text-[18px] font-bold tracking-[0.25em] select-all"
-        >
-          {family?.code ?? "······"}
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            aria-label="Family code"
+            className="rounded-lg bg-white/10 px-4 py-[6px] font-mono text-[18px] font-bold tracking-[0.25em] select-all"
+          >
+            {family?.code ?? "······"}
+          </span>
+          <button
+            onClick={async () => {
+              setError(await authCall({ action: "newFamilyCode" }));
+              load();
+            }}
+            className={controlClass}
+          >
+            New Code
+          </button>
+        </div>
       </SettingRow>
-      <SettingRow
-        title="Join a family"
-        text="You leave your current family."
-      >
+      <SettingRow title="Join a family" text="You leave your current family.">
         <form
           className="flex gap-2"
           onSubmit={async (e) => {
@@ -2144,10 +2183,28 @@ function SettingsSheet({
     />
   );
   const [newsOff, setNewsOff] = useState(() => !!localStorage.getItem(NEWS_OFF));
+  // `tab` is a page, or `page:Subpage`. "menu" is the list of pages a phone starts on; a wide
+  // window always has that list at the side, and shows the first page beside it.
+  const [first, sub] = tab.split(":");
+  const atMenu = first === "menu";
+  const page = atMenu ? "profile" : first;
+  /** A row that opens a page of its own, so the page it is on stays short. */
+  const link = (to: string, text: string) => (
+    <button
+      onClick={() => onTab(`${page}:${to}`)}
+      className="flex w-full items-center gap-4 px-5 py-4 text-left hover:bg-white/5"
+    >
+      <span className="min-w-0 grow">
+        <span className="block text-[14px] font-bold">{to}</span>
+        <span className="mt-[2px] block text-[13px] leading-[19px] text-[#a0a0a0]">{text}</span>
+      </span>
+      <Icon name="chevronRight" className="size-4 shrink-0 text-[#a0a0a0]" />
+    </button>
+  );
   const body: Record<string, ReactNode> = {
     profile: (
-      <div className={cardClass}>
-        {user.guest ? (
+      <div className={rowsClass}>
+        {!sub && (user.guest ? (
           <GuestAccount />
         ) : (
           <>
@@ -2159,6 +2216,25 @@ function SettingsSheet({
             Log Out
           </button>
         </SettingRow>
+        {link("Username and Password", "What you sign in with.")}
+        <SettingRow
+          title="Share my reading"
+          text="Others on this server see what you’re reading."
+        >
+          <input
+            type="checkbox"
+            aria-label="Share my reading"
+            checked={s.share}
+            onChange={(e) => set(() => ({ share: e.target.checked }))}
+          />
+        </SettingRow>
+        {link("Family", "Your code, and joining another family.")}
+        {link("Profiles", "The people who share this sign-in.")}
+          </>
+        ))}
+        {!sub && user.admin && link("Accounts on This Server", "Sign-ups, and who can use this server.")}
+        {sub === "Username and Password" && (
+          <>
         <SettingRow title="Change username">
           <Credentials
             labels={["New username", "Your password"]}
@@ -2183,33 +2259,15 @@ function SettingsSheet({
             }}
           />
         </SettingRow>
-        <SettingRow
-          title="Share my reading"
-          text="Others on this server see what you’re reading."
-        >
-          <input
-            type="checkbox"
-            aria-label="Share my reading"
-            checked={s.share}
-            onChange={(e) => set(() => ({ share: e.target.checked }))}
-          />
-        </SettingRow>
-        <h3 className={groupTitle}>Family</h3>
-        <Family />
-        <h3 className={groupTitle}>Profiles</h3>
-        <Profiles />
           </>
         )}
-        {user.admin && (
-          <>
-            <h3 className={groupTitle}>Accounts on This Server</h3>
-            <Users />
-          </>
-        )}
+        {sub === "Family" && <Family />}
+        {sub === "Profiles" && <Profiles />}
+        {sub === "Accounts on This Server" && user.admin && <Users />}
       </div>
     ),
     goals: (
-      <div className={cardClass}>
+      <div className={rowsClass}>
         <SettingRow title="Daily goal" text="Minutes a day.">
           {goalInput("Daily goal", s.dailyGoal, 1440, (dailyGoal) => set(() => ({ dailyGoal })))}
         </SettingRow>
@@ -2221,10 +2279,11 @@ function SettingsSheet({
       </div>
     ),
     online: (
-      <div className={cardClass}>
+      <div className={rowsClass}>
         <SettingRow
           title="Online lookups"
           text="Covers, descriptions, ratings and new books, from Open Library."
+          help="The server sends Open Library a book’s ISBN, or its title and author, and what you type in Search."
         >
           <input
             type="checkbox"
@@ -2236,8 +2295,10 @@ function SettingsSheet({
       </div>
     ),
     library: (
-      <div className={cardClass}>
-        <SettingRow title="Import">
+      <div className={rowsClass}>
+        {!sub && (
+          <>
+        <SettingRow title="Import" help={FORMATS}>
           <button onClick={openImport} className={controlClass}>
             Import Files
           </button>
@@ -2276,9 +2337,11 @@ function SettingsSheet({
             Clear
           </button>
         </SettingRow>
-        {user.admin && (
+        {user.admin && link("Server", "Folders, tidying, backup and restore.")}
+          </>
+        )}
+        {sub === "Server" && user.admin && (
           <>
-            <h3 className={groupTitle}>This Server</h3>
             <LibraryFolders
               onChange={(added) => {
                 toast(
@@ -2320,6 +2383,7 @@ function SettingsSheet({
             <SettingRow
               title="Restore"
               text="Replace everything here with a backup."
+              help="Everything changed since that backup is lost."
             >
               <label className={`${controlClass} flex cursor-pointer items-center text-[#ff6b61]`}>
                 Restore…
@@ -2350,7 +2414,7 @@ function SettingsSheet({
       </div>
     ),
     help: (
-        <div className={cardClass}>
+        <div className={rowsClass}>
           <SettingRow title="Docs" text="Setup, other devices and troubleshooting.">
             <a href={DOCS} target="_blank" rel="noreferrer" className={`${controlClass} flex items-center`}>
               Open Docs
@@ -2369,8 +2433,15 @@ function SettingsSheet({
         </div>
     ),
     about: (
-        <div className={cardClass}>
-          <SettingRow title={`Sonnet ${VERSION}`}>{null}</SettingRow>
+      <>
+        <div className="flex items-center gap-4 px-5 pt-1 pb-5">
+          <Logo className="size-11" />
+          <div>
+            <p className="font-serif text-[20px] font-bold">Sonnet</p>
+            <p className="text-[13px] text-[#a0a0a0]">Version {VERSION}</p>
+          </div>
+        </div>
+        <div className="border-y border-white/10">
           <SettingRow title="Show what’s new" text="Once after each update.">
             <input
               type="checkbox"
@@ -2383,28 +2454,37 @@ function SettingsSheet({
               }}
             />
           </SettingRow>
-          {CHANGES.map(({ version, items }) => (
-            <div key={version}>
-              <h3 className={groupTitle}>New in {version}</h3>
-              <ul className="list-disc space-y-2 py-4 pr-5 pl-10 text-[13px] leading-[19px] text-[#d0d0d0]">
-                {items.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ))}
         </div>
+        {CHANGES.map(({ version, items }) => (
+          <div key={version} className="px-5 pt-6">
+            <h4 className="mb-3 text-[12px] font-bold text-[#a0a0a0]">New in {version}</h4>
+            <Changes items={items} />
+          </div>
+        ))}
+      </>
     ),
   };
+  const label = SETTINGS_TABS.find(([id]) => id === page)?.[1];
   return (
     <Sheet
       label="Settings"
       onClose={onClose}
-      className="h-[640px] max-h-[calc(100%-32px)] w-[920px] max-w-[calc(100%-32px)]"
+      // On a phone it takes the whole screen's height.
+      className="h-[640px] max-h-[calc(100%-32px)] w-[920px] max-w-[calc(100%-32px)] max-md:h-full"
     >
       <div className="flex h-full flex-col overflow-hidden rounded-[28px] bg-[#2c2c2e] shadow-2xl">
-        <header className="flex items-center justify-between border-b border-white/10 py-3 pr-3 pl-5">
-          <h2 className="font-serif text-[18px] font-bold">Settings</h2>
+        <header className="flex items-center gap-1 border-b border-white/10 py-3 pr-3 pl-5">
+          {/* Back: out of a subpage, and on a phone from a page to the list of pages. */}
+          {(sub || !atMenu) && (
+            <button
+              aria-label="Back"
+              onClick={() => onTab(sub ? page : "menu")}
+              className={`-ml-2 rounded-lg p-1 hover:bg-white/10 ${sub ? "" : "md:hidden"}`}
+            >
+              <Icon name="chevronLeft" className="size-5" />
+            </button>
+          )}
+          <h2 className="grow font-serif text-[18px] font-bold">Settings</h2>
           <button
             aria-label="Close"
             onClick={onClose}
@@ -2413,24 +2493,26 @@ function SettingsSheet({
             <Icon name="x" className="size-5" />
           </button>
         </header>
-        <div className="flex min-h-0 grow max-md:flex-col">
-          <nav className="no-scrollbar flex shrink-0 overflow-auto border-white/10 bg-black/15 p-[9px] max-md:gap-1 max-md:border-b md:w-[210px] md:flex-col md:border-r">
+        <div className="flex min-h-0 grow">
+          {/* A phone shows the list of pages or a page, never both. */}
+          <nav
+            className={`no-scrollbar flex shrink-0 flex-col overflow-auto border-white/10 bg-black/15 p-[9px] max-md:grow md:w-[210px] md:border-r ${atMenu ? "" : "max-md:hidden"}`}
+          >
             {SETTINGS_TABS.map(([id, label, icon]) => (
               <button
                 key={id}
                 onClick={() => onTab(id)}
-                className={`${itemClass} max-md:w-auto max-md:shrink-0 ${tab === id ? "bg-[#737373]" : "hover:bg-white/5"}`}
+                className={`${itemClass} max-md:h-[48px] max-md:text-[15px] ${page === id ? "md:bg-[#737373]" : "hover:bg-white/5"}`}
               >
                 <Icon name={icon} />
                 {label}
+                <Icon name="chevronRight" className="ml-auto size-4 text-[#a0a0a0] md:hidden" />
               </button>
             ))}
           </nav>
-          <div className="min-w-0 grow overflow-y-auto pt-4 pb-6">
-            <h3 className="px-6 pb-4 font-serif text-[24px] font-bold">
-              {SETTINGS_TABS.find(([id]) => id === tab)?.[1]}
-            </h3>
-            {body[tab]}
+          <div className={`min-w-0 grow overflow-y-auto pt-4 pb-6 ${atMenu ? "max-md:hidden" : ""}`}>
+            <h3 className="px-5 pb-2 font-serif text-[24px] font-bold">{sub ?? label}</h3>
+            {body[page]}
           </div>
         </div>
       </div>
@@ -5440,7 +5522,7 @@ export default function Page() {
                   label="Settings"
                   onClick={() => {
                     setNavOpen(false);
-                    setSettingsTab("profile");
+                    setSettingsTab("menu");
                   }}
                 />
                 <MenuItem
@@ -5655,7 +5737,7 @@ export default function Page() {
             onClose={() => setPicking(null)}
             onManage={() => {
               setPicking(null);
-              setSettingsTab("profile");
+              setSettingsTab("profile:Profiles");
             }}
             onPick={async (id, pin) => {
               await flush();

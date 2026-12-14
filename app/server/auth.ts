@@ -66,14 +66,26 @@ export function familyOf(accountId: number): { id: number; code: string } {
     .prepare("SELECT f.id, f.code FROM users u JOIN families f ON f.id = u.family WHERE u.id = ?")
     .get(accountId);
   if (row) return { id: Number(row.id), code: String(row.code) };
+  const code = freshCode();
+  const id = Number(db.prepare("INSERT INTO families (code) VALUES (?)").run(code).lastInsertRowid);
+  db.prepare("UPDATE users SET family = ? WHERE id = ?").run(id, accountId);
+  return { id, code };
+}
+
+/** Six digits that no family has as its code. */
+function freshCode() {
   for (;;) {
     const code = randomInt(1e6).toString().padStart(6, "0");
-    if (db.prepare("SELECT 1 FROM families WHERE code = ?").get(code)) continue; // taken: draw again
-    const id = Number(db.prepare("INSERT INTO families (code) VALUES (?)").run(code).lastInsertRowid);
-    db.prepare("UPDATE users SET family = ? WHERE id = ?").run(id, accountId);
-    return { id, code };
+    if (!db.prepare("SELECT 1 FROM families WHERE code = ?").get(code)) return code;
   }
 }
+
+/**
+ * Gives a family a new code; the old one stops working. Done whenever someone joins, so a code
+ * lets one account in and no more, and whenever a member asks for a new one.
+ */
+export const renewFamilyCode = (familyId: unknown) =>
+  db.prepare("UPDATE families SET code = ? WHERE id = ?").run(freshCode(), Number(familyId));
 
 /** Everyone in a family: its accounts and their profiles. */
 export const familyMembers = (familyId: number) =>
