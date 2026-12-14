@@ -31,6 +31,8 @@ import {
   type IconName,
 } from "./ui";
 import { Reader, READABLE, extOf, pdfCover, warmReader } from "./reader";
+import { CHANGES } from "./changes";
+import { version as VERSION } from "../package.json";
 import {
   canWorkOffline,
   download,
@@ -1211,14 +1213,15 @@ function SettingRow({
   children,
 }: {
   title: string;
-  text: string;
+  text?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-4">
-      <div className="min-w-0">
+    // The control sits to the right of the text, and goes under it only when there is no room beside.
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+      <div className="min-w-0 flex-1 basis-[240px]">
         <p className="text-[14px] font-bold">{title}</p>
-        <p className="text-[13px] text-[#a0a0a0]">{text}</p>
+        {text && <p className="mt-[2px] text-[13px] leading-[19px] text-[#a0a0a0]">{text}</p>}
       </div>
       {children}
     </div>
@@ -1282,7 +1285,7 @@ function LibraryFolders({ onChange }: { onChange?: (added: number | null) => voi
       ))}
       <SettingRow
         title="Add a folder"
-        text="A folder on the computer the server runs on. Sonnet reads the books where they are and picks up new ones; it never changes or deletes your files."
+        text="On the server’s computer. Sonnet only reads it."
       >
         <form
           className="flex flex-wrap gap-2"
@@ -1318,7 +1321,7 @@ function LibraryFolders({ onChange }: { onChange?: (added: number | null) => voi
           text={
             running
               ? `Looking through your folders… ${state.scan.added} added so far.`
-              : "Look for new books now. Sonnet also looks when the library is opened."
+              : "Look for new books now."
           }
         >
           <button disabled={running} onClick={() => call({ action: "scan" })} className={`${controlClass} disabled:opacity-60`}>
@@ -1489,7 +1492,48 @@ const SETTINGS_TABS: [id: string, label: string, icon: IconName][] = [
   ["online", "Online", "cloud"],
   ["library", "Library", "shelf"],
   ["help", "Help", "help"],
+  ["about", "About", "doc"],
 ];
+/** A group of settings: an outlined card with a line between its rows, as in the setup sheet. */
+const cardClass = "mx-5 divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10";
+/** A heading inside the card, over the rows that belong together. */
+const groupTitle = "bg-white/5 px-5 py-2 text-[12px] font-bold text-[#a0a0a0]";
+// Kept in this browser. NEWS_SEEN: the version whose news was last shown. NEWS_OFF: never show them.
+// ponytail: per device, so each of a reader's devices shows the news once; make it a synced setting if that grates.
+const NEWS_SEEN = "news-seen";
+const NEWS_OFF = "news-off";
+
+/** What the newest version brought, shown once after an update. */
+function WhatsNew({ onClose }: { onClose: () => void }) {
+  const [{ version, items }] = CHANGES;
+  return (
+    <Sheet label="What’s new" onClose={onClose} className="w-[560px] max-w-[calc(100%-32px)]">
+      <div className={`${sheetClass} !pt-8`}>
+        <p className="text-[12px] font-bold text-[#a0a0a0]">Version {version}</p>
+        <h2 className="mt-1 font-serif text-[24px] font-bold">What’s New</h2>
+        <ul className="mt-4 max-h-[50vh] list-disc space-y-2 overflow-y-auto pl-5 text-[14px] leading-[20px] text-[#d0d0d0]">
+          {items.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+        <div className="mt-7 flex flex-wrap justify-end gap-3">
+          <button
+            onClick={() => {
+              localStorage.setItem(NEWS_OFF, "1");
+              onClose();
+            }}
+            className={`${controlClass} !h-[36px] !rounded-full !px-6`}
+          >
+            Never Show Again
+          </button>
+          <button onClick={onClose} className={`${primaryClass} h-[36px] px-8`}>
+            Got It
+          </button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
 
 type Account = {
   id: number;
@@ -1528,9 +1572,11 @@ function Family() {
     <>
       <SettingRow
         title="Family code"
-        text={`Give this code to someone to add them to your family: they enter it when creating their account, or below in their own settings. ${
-          others.length ? `In your family: ${others.map((m) => m.name).join(", ")}.` : "Nobody else has joined yet."
-        }`}
+        text={
+          others.length
+            ? `In your family: ${others.map((m) => m.name).join(", ")}.`
+            : "Someone enters it to join your family."
+        }
       >
         <span
           aria-label="Family code"
@@ -1541,7 +1587,7 @@ function Family() {
       </SettingRow>
       <SettingRow
         title="Join a family"
-        text="Enter another family’s code to move into it. You leave your current family: its shared shelves stay with it."
+        text="You leave your current family."
       >
         <form
           className="flex gap-2"
@@ -1685,7 +1731,7 @@ function Profiles() {
       ))}
       <SettingRow
         title="Add a profile"
-        text="For someone who shares this sign-in. Pick who’s reading from the account menu."
+        text="For someone who shares this sign-in."
       >
         <form
           className="flex gap-2"
@@ -1908,7 +1954,7 @@ function GuestAccount() {
     <>
       <SettingRow
         title="Reading without an account"
-        text="Your progress, highlights and shelves are tied to this browser. Create an account to sign in on other devices and share with family; everything here comes with you."
+        text="Your reading is tied to this browser. Create an account and it comes with you."
       >
         <Credentials
           labels={["Username", "Password"]}
@@ -1926,10 +1972,10 @@ function GuestAccount() {
         title="Backup folder"
         text={
           folder
-            ? `A copy of your reading is saved in “${folder}” and in this browser. After a restart the browser may stop writing to the folder until you choose it again.`
+            ? `Your reading is saved in “${folder}”. Choose it again after a restart.`
             : canPickFolder()
-              ? "A copy of your reading is kept in this browser. Choose a folder to keep one on this device as well; choosing it again later brings everything back."
-              : "A copy of your reading is kept in this browser. A folder copy needs Chrome, Edge or the desktop app, on https or localhost."
+              ? "Keep a copy of your reading in a folder on this device."
+              : "Needs Chrome, Edge or the desktop app, on https or localhost."
         }
       >
         {canPickFolder() && (
@@ -1968,7 +2014,7 @@ function Users() {
     <>
       <SettingRow
         title="Let people sign themselves up"
-        text="On, anyone who can open this server creates their own account from the sign-in page, and joins a family with its code. Off, only you add people, below."
+        text="Anyone who can open this server can make an account."
       >
         <input
           type="checkbox"
@@ -1982,7 +2028,7 @@ function Users() {
       </SettingRow>
       <SettingRow
         title="Add a person"
-        text="Make their account, then tell them the username and password. They can change both once signed in."
+        text="They can change the username and password later."
       >
         <form
           className="flex flex-wrap gap-2"
@@ -2097,9 +2143,10 @@ function SettingsSheet({
       className={`${controlClass} w-[68px]`}
     />
   );
+  const [newsOff, setNewsOff] = useState(() => !!localStorage.getItem(NEWS_OFF));
   const body: Record<string, ReactNode> = {
     profile: (
-      <>
+      <div className={cardClass}>
         {user.guest ? (
           <GuestAccount />
         ) : (
@@ -2112,10 +2159,7 @@ function SettingsSheet({
             Log Out
           </button>
         </SettingRow>
-        <SettingRow
-          title="Change username"
-          text="What you sign in with: 3 to 30 letters, numbers, dots, dashes or underscores."
-        >
+        <SettingRow title="Change username">
           <Credentials
             labels={["New username", "Your password"]}
             button="Change"
@@ -2141,7 +2185,7 @@ function SettingsSheet({
         </SettingRow>
         <SettingRow
           title="Share my reading"
-          text="Let the other people on this server see what you’re reading and what you finished, on their Home page."
+          text="Others on this server see what you’re reading."
         >
           <input
             type="checkbox"
@@ -2150,40 +2194,37 @@ function SettingsSheet({
             onChange={(e) => set(() => ({ share: e.target.checked }))}
           />
         </SettingRow>
-        <h3 className="px-5 pt-5 pb-2 text-[15px] font-bold">Family</h3>
+        <h3 className={groupTitle}>Family</h3>
         <Family />
-        <h3 className="px-5 pt-5 pb-2 text-[15px] font-bold">Profiles</h3>
+        <h3 className={groupTitle}>Profiles</h3>
         <Profiles />
           </>
         )}
         {user.admin && (
           <>
-            <h3 className="px-5 pt-5 pb-2 text-[15px] font-bold">Accounts on This Server</h3>
+            <h3 className={groupTitle}>Accounts on This Server</h3>
             <Users />
           </>
         )}
-      </>
+      </div>
     ),
     goals: (
-      <>
-        <SettingRow
-          title="Daily goal"
-          text="Minutes a day (1–1440). A day counts toward your streak once you read this long."
-        >
+      <div className={cardClass}>
+        <SettingRow title="Daily goal" text="Minutes a day.">
           {goalInput("Daily goal", s.dailyGoal, 1440, (dailyGoal) => set(() => ({ dailyGoal })))}
         </SettingRow>
-        <SettingRow title="Yearly goal" text="Books to finish this year (1–100).">
+        <SettingRow title="Yearly goal" text="Books a year.">
           {goalInput("Yearly goal", s.yearlyGoal, 100, (yearlyGoal) =>
             set(() => ({ yearlyGoal })),
           )}
         </SettingRow>
-      </>
+      </div>
     ),
     online: (
-      <>
+      <div className={cardClass}>
         <SettingRow
           title="Online lookups"
-          text="Fill in missing covers, descriptions and other readers’ ratings, and show new and trending books in Search, from Open Library. The server sends it the book’s ISBN, or its title and author."
+          text="Covers, descriptions, ratings and new books, from Open Library."
         >
           <input
             type="checkbox"
@@ -2192,11 +2233,11 @@ function SettingsSheet({
             onChange={(e) => set(() => ({ lookups: e.target.checked }))}
           />
         </SettingRow>
-      </>
+      </div>
     ),
     library: (
-      <>
-        <SettingRow title="Import" text={FORMATS}>
+      <div className={cardClass}>
+        <SettingRow title="Import">
           <button onClick={openImport} className={controlClass}>
             Import Files
           </button>
@@ -2205,8 +2246,8 @@ function SettingsSheet({
           title="Offline books"
           text={
             canWorkOffline()
-              ? `${s.books.filter((b) => filesOf(b).length && filesOf(b).every((f) => offline.has(f))).length} kept on this device. Use the cloud button on a book to download it; downloaded books open without a connection.`
-              : "Not available here: browsers only allow offline storage on a secure (https) address or on localhost."
+              ? `${s.books.filter((b) => filesOf(b).length && filesOf(b).every((f) => offline.has(f))).length} on this device.`
+              : "Needs https or localhost."
           }
         >
           {offline.size > 0 && (
@@ -2223,7 +2264,7 @@ function SettingsSheet({
         </SettingRow>
         <SettingRow
           title="Recent searches"
-          text={`${s.recents.length} saved on the Search page.`}
+          text={`${s.recents.length} saved.`}
         >
           <button
             onClick={() => {
@@ -2237,6 +2278,7 @@ function SettingsSheet({
         </SettingRow>
         {user.admin && (
           <>
+            <h3 className={groupTitle}>This Server</h3>
             <LibraryFolders
               onChange={(added) => {
                 toast(
@@ -2252,7 +2294,7 @@ function SettingsSheet({
             />
             <SettingRow
               title="Tidy library"
-              text="Go over every book again: move comics filed as books to Manga & Comics, clean download tags out of titles, and fingerprint files so the same file isn’t imported twice."
+              text="Refile comics, clean up titles and spot duplicate files."
             >
               <button
                 onClick={async () => {
@@ -2269,7 +2311,7 @@ function SettingsSheet({
             </SettingRow>
             <SettingRow
               title="Backup"
-              text="One zip with the database (accounts, shelves, progress, reviews) and the covers. The book files are not in it: copy the library folder for those."
+              text="Accounts, progress and covers as a zip. Not the book files."
             >
               <a href="/api/admin" download className={`${controlClass} flex items-center`}>
                 Download Backup
@@ -2277,7 +2319,7 @@ function SettingsSheet({
             </SettingRow>
             <SettingRow
               title="Restore"
-              text="Replace this server’s database and covers with a backup. Everything changed since that backup is lost."
+              text="Replace everything here with a backup."
             >
               <label className={`${controlClass} flex cursor-pointer items-center text-[#ff6b61]`}>
                 Restore…
@@ -2305,22 +2347,53 @@ function SettingsSheet({
             </SettingRow>
           </>
         )}
-      </>
+      </div>
     ),
     help: (
-      <>
-        <SettingRow title="Docs" text="Setting up a server, other devices, backups and troubleshooting.">
-          <a href={DOCS} target="_blank" rel="noreferrer" className={`${controlClass} flex items-center`}>
-            Open Docs
-          </a>
-        </SettingRow>
-        {HELP.map(([title, text]) => (
-          <div key={title} className="px-5 py-4">
-            <p className="text-[14px] font-bold">{title}</p>
-            <p className="mt-1 text-[13px] leading-[19px] text-[#a0a0a0]">{text}</p>
-          </div>
-        ))}
-      </>
+        <div className={cardClass}>
+          <SettingRow title="Docs" text="Setup, other devices and troubleshooting.">
+            <a href={DOCS} target="_blank" rel="noreferrer" className={`${controlClass} flex items-center`}>
+              Open Docs
+            </a>
+          </SettingRow>
+          {HELP.map(([title, text]) => (
+            // Closed until asked for: fourteen answers at once were a wall of text.
+            <details key={title} className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-[14px] font-bold hover:bg-white/5 [&::-webkit-details-marker]:hidden">
+                {title}
+                <Icon name="chevronDown" className="size-4 text-[#a0a0a0] group-open:rotate-180" />
+              </summary>
+              <p className="px-5 pb-4 text-[13px] leading-[19px] text-[#a0a0a0]">{text}</p>
+            </details>
+          ))}
+        </div>
+    ),
+    about: (
+        <div className={cardClass}>
+          <SettingRow title={`Sonnet ${VERSION}`}>{null}</SettingRow>
+          <SettingRow title="Show what’s new" text="Once after each update.">
+            <input
+              type="checkbox"
+              aria-label="Show what’s new"
+              checked={!newsOff}
+              onChange={(e) => {
+                if (e.target.checked) localStorage.removeItem(NEWS_OFF);
+                else localStorage.setItem(NEWS_OFF, "1");
+                setNewsOff(!e.target.checked);
+              }}
+            />
+          </SettingRow>
+          {CHANGES.map(({ version, items }) => (
+            <div key={version}>
+              <h3 className={groupTitle}>New in {version}</h3>
+              <ul className="list-disc space-y-2 py-4 pr-5 pl-10 text-[13px] leading-[19px] text-[#d0d0d0]">
+                {items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
     ),
   };
   return (
@@ -2329,9 +2402,9 @@ function SettingsSheet({
       onClose={onClose}
       className="h-[640px] max-h-[calc(100%-32px)] w-[920px] max-w-[calc(100%-32px)]"
     >
-      <div className="flex h-full flex-col overflow-hidden rounded-[28px] border border-white/10 bg-[#1e1e1e] shadow-2xl">
+      <div className="flex h-full flex-col overflow-hidden rounded-[28px] bg-[#2c2c2e] shadow-2xl">
         <header className="flex items-center justify-between border-b border-white/10 py-3 pr-3 pl-5">
-          <h2 className="text-[15px] font-bold">Settings</h2>
+          <h2 className="font-serif text-[18px] font-bold">Settings</h2>
           <button
             aria-label="Close"
             onClick={onClose}
@@ -2341,7 +2414,7 @@ function SettingsSheet({
           </button>
         </header>
         <div className="flex min-h-0 grow max-md:flex-col">
-          <nav className="no-scrollbar flex shrink-0 overflow-auto border-white/10 bg-[#1b1b1b] p-[9px] max-md:gap-1 max-md:border-b md:w-[210px] md:flex-col md:border-r">
+          <nav className="no-scrollbar flex shrink-0 overflow-auto border-white/10 bg-black/15 p-[9px] max-md:gap-1 max-md:border-b md:w-[210px] md:flex-col md:border-r">
             {SETTINGS_TABS.map(([id, label, icon]) => (
               <button
                 key={id}
@@ -2353,8 +2426,8 @@ function SettingsSheet({
               </button>
             ))}
           </nav>
-          <div className="min-w-0 grow overflow-y-auto py-3">
-            <h3 className="px-5 py-2 text-[15px] font-bold">
+          <div className="min-w-0 grow overflow-y-auto pt-4 pb-6">
+            <h3 className="px-6 pb-4 font-serif text-[24px] font-bold">
               {SETTINGS_TABS.find(([id]) => id === tab)?.[1]}
             </h3>
             {body[tab]}
@@ -4573,6 +4646,7 @@ export default function Page() {
   const [previewing, setPreviewing] = useState<Found | null>(null);
   const [picking, setPicking] = useState<"auto" | "asked" | null>(null); // profile picker
   const [keeping, setKeeping] = useState(false); // the guest's "Never lose your data" sheet
+  const [news, setNews] = useState(false); // the "What's New" sheet
   const [social, setSocial] = useState(NO_SOCIAL);
   const loadSocial = () =>
     fetch("/api/social")
@@ -4643,6 +4717,13 @@ export default function Page() {
   useEffect(() => {
     if (loaded) localStorage.setItem(`open:${userId.current}`, JSON.stringify({ read: readingId, play: playing }));
   }, [loaded, readingId, playing]);
+  // After an update, what changed is said once. A library with no books yet is new: nothing changed for it.
+  useEffect(() => {
+    if (!loaded) return;
+    const fresh = localStorage.getItem(NEWS_SEEN) !== CHANGES[0].version;
+    localStorage.setItem(NEWS_SEEN, CHANGES[0].version);
+    if (fresh && !localStorage.getItem(NEWS_OFF) && latest.current.books.length) setNews(true);
+  }, [loaded]);
 
   /** Sends whatever changed since the last save. One request at a time; retries until it gets through. */
   const flush = async (keepalive = false) => {
@@ -5565,6 +5646,7 @@ export default function Page() {
             }}
           />
         )}
+        {news && !picking && !keeping && <WhatsNew onClose={() => setNews(false)} />}
         {detail && <Detail {...detail} />}
         {previewing && <FoundSheet found={previewing} onClose={() => setPreviewing(null)} />}
         {picking && (
