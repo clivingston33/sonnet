@@ -20,24 +20,13 @@
   },
   "build": {
     "appId": "io.github.clivingston33.sonnet",
-    "files": [
-      "main.js",
-      "local-server.js",
-      "preload.js",
-      "connect.html",
-      "connect.js"
-    ],
+    "files": ["main.js", "local-server.js", "preload.js", "connect.html", "connect.js"],
     "publish": null,
     "afterPack": "after-pack.js",
     "icon": "icon.png",
-    "win": {
-      "target": "nsis"
-    },
+    "win": { "target": "nsis" },
     "linux": {
-      "target": [
-        "AppImage",
-        "deb"
-      ],
+      "target": ["AppImage", "deb"],
       "category": "Office",
       "maintainer": "clivingston33 <217951326+clivingston33@users.noreply.github.com>"
     },
