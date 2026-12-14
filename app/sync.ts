@@ -72,7 +72,9 @@ export const SORTS = ["Recent", "Title", "Author", "Manual"] as const;
 type Sort = (typeof SORTS)[number];
 export type ReaderPrefs = {
   fontSize: number;
-  theme: "dark" | "dusk" | "sepia" | "light";
+  theme: "dark" | "dusk" | "sepia" | "light" | "custom";
+  /** The page colour of the custom theme, as #rrggbb. */
+  paper?: string;
   /** A key of the reader's fonts; without one, the default. */
   font?: string;
   /** How much of the page's height the text takes, in percent: 100, 80, 60 or 40. */

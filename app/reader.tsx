@@ -28,6 +28,8 @@ type Props = {
   book: Book;
   prefs: ReaderPrefs;
   onPrefs: (p: Partial<ReaderPrefs>) => void;
+  /** Online lookups are on for this profile: a selected word can be looked up in a dictionary. */
+  online?: boolean;
   /** Position, progress, bookmarks or highlights changed; the parent saves them and passes the book back. */
   onPatch: (p: Patch) => void;
   onClose: () => void;
@@ -39,7 +41,14 @@ const THEMES = {
   sepia: { bg: "#f4ecd8", fg: "#3b2f1e" },
   light: { bg: "#ffffff", fg: "#1a1a1a" },
 };
-const THEME_NAMES = Object.keys(THEMES) as ReaderPrefs["theme"][];
+const THEME_NAMES = Object.keys(THEMES) as (keyof typeof THEMES)[];
+/** The page's colours: a named theme, or the reader's own background with dark or light text to suit it. */
+function toneOf(prefs: ReaderPrefs) {
+  if (prefs.theme !== "custom") return THEMES[prefs.theme];
+  const bg = prefs.paper ?? THEMES.sepia.bg;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16));
+  return { bg, fg: r * 299 + g * 587 + b * 114 > 140_000 ? THEMES.light.fg : THEMES.dark.fg };
+}
 const HIGHLIGHTS: Record<string, string> = {
   yellow: "#f5c518",
   green: "#4cc38a",
@@ -155,7 +164,7 @@ function swipe(turn: (by: -1 | 1) => void) {
  * epub.js's named themes do not come back once another has been selected after them.
  */
 function paint(r: Rendition, prefs: Props["prefs"]) {
-  const { bg, fg } = THEMES[prefs.theme];
+  const { bg, fg } = toneOf(prefs);
   r.themes.override("color", fg, true);
   r.themes.override("background", bg, true);
   r.themes.override("font-family", fontOf(prefs.font), true);
@@ -424,6 +433,26 @@ function Appearance({ prefs, onPrefs, text = true }: Pick<Props, "prefs" | "onPr
                   Aa
                 </button>
               ))}
+              {/* The reader's own colour: the swatch opens the browser's colour picker. */}
+              <label
+                className={`relative flex size-9 items-center justify-center rounded-full border border-white/25 font-serif text-[15px] outline-offset-2 outline-white ${prefs.theme === "custom" ? "outline-2" : ""}`}
+                style={
+                  prefs.theme === "custom"
+                    ? { background: toneOf(prefs).bg, color: toneOf(prefs).fg }
+                    : { background: "conic-gradient(#e66, #ec5, #6c6, #5cc, #66e, #c5c, #e66)" }
+                }
+              >
+                {prefs.theme === "custom" && "Aa"}
+                <input
+                  type="color"
+                  aria-label="Custom page colour"
+                  value={prefs.paper ?? THEMES.sepia.bg}
+                  // A click goes back to the colour chosen before; the picker then changes it.
+                  onClick={() => prefs.paper && onPrefs({ theme: "custom" })}
+                  onChange={(e) => onPrefs({ theme: "custom", paper: e.target.value })}
+                  className="absolute inset-0 size-full cursor-pointer opacity-0"
+                />
+              </label>
             </div>
             <select
               aria-label="Font"
@@ -507,15 +536,23 @@ function Saved<T extends { added: number }>({
 }
 
 type Found = { cfi: string; excerpt: string };
+/** A looked-up word. `meanings` is missing while it is fetched and null when that failed. */
+type Defined = { word: string; phonetic?: string; meanings?: { part: string; definitions: string[] }[] | null };
+/**
+ * A book's pages may not run scripts of their own. Their frames have to allow scripts (see
+ * `allowScriptedContent` below), so each page carries this policy instead.
+ */
+const NO_SCRIPTS = "script-src 'none'; object-src 'none'; frame-src 'none'";
 
-function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
+function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const epub = useRef<EpubBook | null>(null);
   const rendition = useRef<Rendition | null>(null);
   const selectedIn = useRef<Contents | null>(null);
   const [toc, setToc] = useState<NavItem[]>([]);
   const [at, setAt] = useState<{ cfi: string; href: string } | null>(null);
-  const [panel, setPanel] = useState<"Contents" | "Bookmarks" | "Highlights" | "Search" | null>(null);
+  const [panel, setPanel] = useState<"Contents" | "Bookmarks" | "Highlights" | "Search" | "Definition" | null>(null);
+  const [defined, setDefined] = useState<Defined | null>(null);
   // The toolbar beside selected text or a tapped highlight, with where on the screen that is.
   const [pop, setPop] = useState<{ cfi: string; text: string; x: number; top: number; bottom: number } | null>(null);
   const [noting, setNoting] = useState<string | null>(null); // cfi of the highlight whose note is being written
@@ -564,6 +601,8 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    let sized: ResizeObserver | undefined;
+    let settle: ReturnType<typeof setTimeout>;
     const turn = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "ArrowLeft") turnBy(-1);
@@ -576,10 +615,39 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
         // The URL has no .epub extension to sniff, so say what it is.
         const opened = ePub(src(book), { openAs: "epub" });
         epub.current = opened;
+        opened.spine.hooks.content.register((page: Document) => {
+          const policy = page.createElementNS("http://www.w3.org/1999/xhtml", "meta");
+          policy.setAttribute("http-equiv", "Content-Security-Policy");
+          policy.setAttribute("content", NO_SCRIPTS);
+          (page.querySelector("head") ?? page.documentElement).prepend(policy);
+        });
         // One column, like a page; wide windows get margins instead of a second column.
-        const r = opened.renderTo(stage.current!, { width: "100%", height: "100%", spread: "none" });
+        const r = opened.renderTo(stage.current!, {
+          width: "100%",
+          height: "100%",
+          spread: "none",
+          // Safari (so every iPhone and iPad browser) runs nothing in a frame that forbids scripts,
+          // not even this app's own tap, swipe and selection handlers. The book's scripts stay off: NO_SCRIPTS.
+          allowScriptedContent: true,
+        });
         rendition.current = r;
+        // A turned phone reports its new size in steps, and epub.js lays the chapter out at the
+        // first of them, which left the view between two pages. Once the size has settled the
+        // chapter is laid out again, at the place that was being read.
+        let anchor: string | undefined;
+        sized = new ResizeObserver(() => {
+          anchor ??= r.location?.start.cfi;
+          clearTimeout(settle);
+          settle = setTimeout(() => {
+            (r as unknown as { resize(): void }).resize();
+            if (anchor) r.display(anchor);
+            anchor = undefined;
+          }, 300);
+        });
+        sized.observe(stage.current!);
         r.themes.default({
+          // Phones enlarge text on their own when turned sideways, after the pages were measured.
+          html: { "-webkit-text-size-adjust": "100% !important", "text-size-adjust": "100% !important" },
           body: { "line-height": "1.6 !important" },
           // The chosen typeface (set on the body by `paint`) also reaches text the book styles itself.
           "p, div, span, li, blockquote, a, em, strong, i, b, h1, h2, h3, h4, h5, h6, td": {
@@ -653,7 +721,8 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
             setPop((p) => (p && !live.current.highlights.some((h) => h.cfi === p.cfi) ? null : p));
           });
           const fonts = contents.document.createElement("style");
-          fonts.textContent = faces();
+          // iPhones only report a tap on something that looks clickable, so there the whole page does.
+          fonts.textContent = `${faces()}@media (hover: none) { html { cursor: pointer; -webkit-tap-highlight-color: transparent; } }`;
           contents.document.head.append(fonts);
         });
         r.on("selected", (cfi: string, contents: Contents) => {
@@ -708,6 +777,8 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
     window.addEventListener("keydown", turn);
     return () => {
       cancelled = true;
+      sized?.disconnect();
+      clearTimeout(settle);
       window.removeEventListener("keydown", turn);
       rendition.current = null;
       epub.current?.destroy();
@@ -721,7 +792,7 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
   useEffect(() => {
     if (rendition.current) paint(rendition.current, prefs);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only these change the page
-  }, [prefs.theme, prefs.fontSize, prefs.font]);
+  }, [prefs.theme, prefs.paper, prefs.fontSize, prefs.font]);
   const fill = prefs.fill ?? 100;
   useEffect(() => {
     // The page's box changed height: epub.js lays the chapter out again and stays at the same place.
@@ -783,6 +854,19 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
     setPop(null);
   };
   const noted = highlights.find((h) => h.cfi === noting);
+  /** The selection when it is a single word, which can be looked up. */
+  const word = online && pop && /^\p{L}[\p{L}'’-]*$/u.test(pop.text) ? pop.text : null;
+  const define = (word: string) => {
+    setDefined({ word });
+    setPanel("Definition");
+    selectedIn.current?.window.getSelection()?.removeAllRanges();
+    setPop(null);
+    const found = (d: Defined) => setDefined((now) => (now?.word === word ? d : now)); // unless another word was asked for since
+    fetch(`/api/define?word=${encodeURIComponent(word)}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((body) => found({ word, phonetic: body.phonetic, meanings: body.meanings }))
+      .catch(() => found({ word, meanings: null }));
+  };
 
   const panels = {
     Contents: chapters.length ? (
@@ -854,6 +938,31 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
         )}
       </>
     ),
+    Definition: defined && (
+      <div className="px-2 text-[13.500px]">
+        <p className="text-[17px] font-bold">
+          {defined.word} <span className="text-[13px] font-normal text-[#a0a0a0]">{defined.phonetic}</span>
+        </p>
+        {defined.meanings === undefined ? (
+          <p className={emptyClass}>Looking it up…</p>
+        ) : !defined.meanings ? (
+          <p className={emptyClass}>The dictionary couldn’t be reached.</p>
+        ) : !defined.meanings.length ? (
+          <p className={emptyClass}>No definition found.</p>
+        ) : (
+          defined.meanings.map((meaning, i) => (
+            <div key={i}>
+              <p className={groupLabel}>{meaning.part}</p>
+              <ol className="list-decimal space-y-1 pl-6">
+                {meaning.definitions.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ol>
+            </div>
+          ))
+        )}
+      </div>
+    ),
   };
   const tools: [NonNullable<typeof panel>, IconName][] = [
     ["Contents", "list"],
@@ -868,7 +977,7 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
       onClose={onClose}
       panel={panel && { title: panel, body: panels[panel] }}
       onPanelClose={() => setPanel(null)}
-      tone={THEMES[prefs.theme]}
+      tone={toneOf(prefs)}
       // "Bookmark" is only the fallback label for bookmarks made outside any chapter.
       status={[
         chapterName === "Bookmark" ? "" : chapterName,
@@ -969,6 +1078,15 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
               >
                 <Icon name="pencil" className="size-[18px]" />
               </button>
+              {word && (
+                <button
+                  aria-label="Define"
+                  onClick={() => define(word)}
+                  className="flex size-9 items-center justify-center rounded-full hover:bg-white/10"
+                >
+                  <Icon name="book" className="size-[18px]" />
+                </button>
+              )}
               {/* Browsers only allow copying on a secure (https) address or on localhost. */}
               {navigator.clipboard && (
                 <button
@@ -1073,6 +1191,47 @@ function PdfStripPage({ doc, n, width }: { doc: PDFDocumentProxy; n: number; wid
   );
 }
 
+/** Every page as a small picture, in a grid to scroll through; it opens at the page being read. */
+function Gallery({
+  doc,
+  images,
+  page,
+  onPick,
+}: {
+  doc: PDFDocumentProxy | null;
+  images: string[];
+  page: number;
+  onPick: (n: number) => void;
+}) {
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: "center" });
+  }, []);
+  return (
+    <div className="absolute inset-0 z-[2] grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] content-start gap-2 overflow-y-auto bg-[#111] p-3">
+      {Array.from({ length: doc?.numPages ?? images.length }, (_, i) => (
+        <button
+          key={i}
+          ref={i + 1 === page ? current : undefined}
+          aria-label={`Page ${i + 1}`}
+          aria-current={i + 1 === page ? "page" : undefined}
+          onClick={() => onPick(i + 1)}
+          className="rounded-lg p-1 text-[12px] text-[#a0a0a0] hover:bg-white/10 aria-[current]:bg-white/20 aria-[current]:text-white"
+        >
+          {doc ? (
+            <PdfStripPage doc={doc} n={i + 1} width={100} />
+          ) : (
+            // ponytail: the full-size page, shrunk by the browser; make real thumbnails if huge comics crawl
+            // eslint-disable-next-line @next/next/no-img-element -- a blob URL from the archive
+            <img src={images[i]} alt="" loading="lazy" className="mx-auto block aspect-[2/3] w-[100px] object-cover" />
+          )}
+          {i + 1}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** PDF pages drawn by pdf.js, or the images of a comic archive: a scrolling strip or one page at a time. */
 function PagedView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
   const gaps = prefs.gaps ?? true;
@@ -1084,6 +1243,7 @@ function PagedView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
   const [page, setPage] = useState(book.page ?? 1);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [listing, setListing] = useState(false);
+  const [gallery, setGallery] = useState(false);
   const [broken, setBroken] = useState(false);
   const count = doc?.numPages ?? images.length;
   const bookmarks = book.bookmarks ?? [];
@@ -1202,7 +1362,7 @@ function PagedView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
       tone={{ bg: "#111", fg: "#e6e6e6" }}
       prefs={prefs}
       status={count ? `Page ${page} of ${count}` : undefined}
-      onTurn={mode === "scroll" ? undefined : (by) => go(page + by * step)}
+      onTurn={mode === "scroll" || gallery ? undefined : (by) => go(page + by * step)}
       wideEdges
       onPanelClose={() => setListing(false)}
       panel={
@@ -1224,6 +1384,7 @@ function PagedView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
       controls={
         <>
           <Appearance prefs={prefs} onPrefs={onPrefs} text={false} />
+          <ToolButton label="All pages" icon="grid" pressed={gallery} onClick={() => setGallery(!gallery)} />
           <ToolButton label="Bookmarks" icon="lines" pressed={listing} onClick={() => setListing(!listing)} />
           <ToolButton
             label={marked ? "Remove bookmark" : "Bookmark this page"}
@@ -1284,6 +1445,17 @@ function PagedView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
       }
     >
       {!broken && !count && <Loading />}
+      {gallery && count > 0 && (
+        <Gallery
+          doc={doc}
+          images={images}
+          page={page}
+          onPick={(n) => {
+            jump(n);
+            setGallery(false);
+          }}
+        />
+      )}
       {broken ? (
         failed
       ) : mode === "scroll" ? (
@@ -1362,12 +1534,12 @@ function TextView({ book, prefs, onPrefs, onPatch, onClose }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocks]);
 
-  const { bg, fg } = THEMES[prefs.theme];
+  const { bg, fg } = toneOf(prefs);
   return (
     <Shell
       book={book}
       onClose={onClose}
-      tone={THEMES[prefs.theme]}
+      tone={{ bg, fg }}
       prefs={prefs}
       controls={<Appearance prefs={prefs} onPrefs={onPrefs} />}
     >

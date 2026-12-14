@@ -24,10 +24,12 @@ kept on your own server.
 - **Reads everything in the browser.** EPUB, PDF, CBZ and plain text, plus M4B, MP3, M4A, FLAC,
   OGG, Opus and WAV audiobooks. Multi-file audiobooks merge into one book with chapters.
 - **A reader you can set up your way.** Paged or scrolling, right-to-left for manga, bookmarks,
-  search and a table of contents. Dark, dusk, sepia and light pages, seven typefaces, how much of
-  the screen the text takes, and sliders for light, warmth, grain and contrast.
+  search and a table of contents. Dark, dusk, sepia and light pages or a colour of your own, seven
+  typefaces, how much of the screen the text takes, and sliders for light, warmth, grain and
+  contrast. PDFs and comics have a grid of every page to jump from.
 - **Highlights and notes.** Select text for a toolbar beside it: four colours, a note, copy. Tap a
   highlight to recolour it, edit its note or delete it. Works with a finger as well as a mouse.
+  Select a single word (hold it down on a phone) to look up what it means.
 - **No account needed.** Continue Without an Account reads as a guest tied to that browser, and
   can keep a copy of your progress and highlights in a folder you choose.
 - **Metadata without API keys.** Covers, ratings, genres and series come from Open Library,

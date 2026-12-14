@@ -3597,6 +3597,7 @@ function ReaderHost({ book, onClose }: { book: Book; onClose: () => void }) {
       book={book}
       prefs={s.reader}
       onPrefs={(p) => set((prev) => ({ reader: { ...prev.reader, ...p } }))}
+      online={s.lookups}
       onPatch={(p) => patch(book.id, p)}
       onClose={onClose}
     />
