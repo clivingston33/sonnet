@@ -4624,6 +4624,10 @@ export default function Page() {
       setS(shown);
       // The service worker answered from its copy: the server can't be reached.
       if (res.headers.get("X-From-Cache")) setSaving("failing");
+      // What was open when the app was last left on this device opens again, at the place it was left.
+      const open = JSON.parse(localStorage.getItem(`open:${body.user.id}`) ?? "{}");
+      setReadingId(open.read ?? null);
+      setPlaying(open.play ?? null);
       setAuth(body.user);
       setSavedAt(Date.now());
       loadSocial();
@@ -4636,6 +4640,9 @@ export default function Page() {
     // Runs once; `load` only touches refs and state setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (loaded) localStorage.setItem(`open:${userId.current}`, JSON.stringify({ read: readingId, play: playing }));
+  }, [loaded, readingId, playing]);
 
   /** Sends whatever changed since the last save. One request at a time; retries until it gets through. */
   const flush = async (keepalive = false) => {

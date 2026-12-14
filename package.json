@@ -1,11 +1,23 @@
 {
   "name": "sonnet",
   "description": "A self-hosted library and reader for ebooks, audiobooks, PDFs and manga.",
-  "keywords": ["self-hosted", "ebook-reader", "audiobooks", "epub", "pdf", "manga", "nextjs", "sqlite", "pwa"],
+  "keywords": [
+    "self-hosted",
+    "ebook-reader",
+    "audiobooks",
+    "epub",
+    "pdf",
+    "manga",
+    "nextjs",
+    "sqlite",
+    "pwa"
+  ],
   "repository": "github:clivingston33/sonnet",
   "license": "AGPL-3.0-only",
-  "engines": { "node": ">=24" },
-  "version": "0.1.5",
+  "engines": {
+    "node": ">=24"
+  },
+  "version": "0.1.6",
   "private": true,
   "scripts": {
     "dev": "next dev",
