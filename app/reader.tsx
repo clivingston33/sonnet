@@ -223,13 +223,22 @@ function Shell({
     const app = meta?.content;
     if (meta) meta.content = tone.bg;
     document.documentElement.style.background = document.body.style.background = tone.bg;
-    // Safari takes the colour when the book opens and keeps it: a change of page colour made while
-    // reading shows in its bars the next time the book is opened. (Pinned slivers in the new colour
-    // did not make it look again, and showed as a line.)
     return () => {
       if (meta && app) meta.content = app;
       document.documentElement.style.background = document.body.style.background = "";
     };
+  }, [tone.bg]);
+  // Safari takes the colour when this screen appears and then stops looking. So when the colour
+  // changes, the screen stops being pinned to the window for a moment and is pinned again: to
+  // Safari it went and came back, while on screen it is in the same place throughout.
+  // (Pinned slivers in the new colour did not make it look again, and showed as a line.)
+  const [pinned, setPinned] = useState(true);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!opened.current) return void (opened.current = true);
+    setPinned(false);
+    const timer = setTimeout(() => setPinned(true), 500);
+    return () => clearTimeout(timer);
   }, [tone.bg]);
   const light = prefs?.light ?? 100;
   const contrast = prefs?.contrast ?? 100;
@@ -238,7 +247,7 @@ function Shell({
       role="dialog"
       aria-modal="true"
       aria-label={`Reading ${book.title}`}
-      className="fixed inset-0 z-[45] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      className={`${pinned ? "fixed" : "absolute"} inset-0 z-[45] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]`}
       style={{
         background: tone.bg,
         color: tone.fg,
