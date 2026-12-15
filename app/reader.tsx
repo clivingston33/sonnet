@@ -228,18 +228,10 @@ function Shell({
       document.documentElement.style.background = document.body.style.background = "";
     };
   }, [tone.bg]);
-  // Safari takes the colour when this screen appears and then stops looking. So when the colour
-  // changes, the screen stops being pinned to the window for a moment and is pinned again: to
-  // Safari it went and came back, while on screen it is in the same place throughout.
-  // (Pinned slivers in the new colour did not make it look again, and showed as a line.)
-  const [pinned, setPinned] = useState(true);
-  const opened = useRef(false);
-  useEffect(() => {
-    if (!opened.current) return void (opened.current = true);
-    setPinned(false);
-    const timer = setTimeout(() => setPinned(true), 500);
-    return () => clearTimeout(timer);
-  }, [tone.bg]);
+  // ponytail: Safari takes the colour when the book opens and keeps it, so a colour changed while
+  // reading shows in its bars the next time the book is opened. Tried without effect: slivers
+  // pinned to the edges in the new colour, and unpinning this screen for a moment. Needs an
+  // iPhone or the iOS Simulator to work out what makes Safari look again.
   const light = prefs?.light ?? 100;
   const contrast = prefs?.contrast ?? 100;
   return (
@@ -247,7 +239,7 @@ function Shell({
       role="dialog"
       aria-modal="true"
       aria-label={`Reading ${book.title}`}
-      className={`${pinned ? "fixed" : "absolute"} inset-0 z-[45] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]`}
+      className="fixed inset-0 z-[45] flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       style={{
         background: tone.bg,
         color: tone.fg,
