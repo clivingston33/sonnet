@@ -99,6 +99,19 @@ async function pdfjs() {
   return lib;
 }
 
+/** A page colour (#rgb or #rrggbb) as it looks under the reader's lighting: the warm cast, multiplied in, then brightness and contrast. */
+export function shown(hex: string, warmth: number, light: number, contrast: number) {
+  const h = hex.length === 4 ? hex.replace(/[^#]/g, "$&$&") : hex;
+  const cast = [255, 138, 31]; // the warm overlay's colour
+  const a = warmth * 0.004; // and its opacity
+  const rgb = [1, 3, 5].map((at, i) => {
+    const warm = parseInt(h.slice(at, at + 2), 16) * (1 - a + (a * cast[i]) / 255);
+    const lit = Math.min(255, (warm * light) / 100);
+    return Math.round(Math.max(0, Math.min(255, ((lit - 127.5) * contrast) / 100 + 127.5)));
+  });
+  return `rgb(${rgb.join(",")})`;
+}
+
 /**
  * Fetches the reader's own code (EPUB, comic and PDF engines) so the service worker has it
  * when a downloaded book is opened without a connection.
@@ -234,19 +247,22 @@ function Shell({
     });
     return () => strips.current.forEach((strip) => strip.remove());
   }, []);
+  const light = prefs?.light ?? 100;
+  const contrast = prefs?.contrast ?? 100;
+  // The bars get the colour the page is seen in, not the one it was given: warmth, brightness
+  // and contrast all change it, and none of them reach outside this screen.
+  const seen = shown(tone.bg, prefs?.warmth ?? 0, light, contrast);
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const app = meta?.content;
-    if (meta) meta.content = tone.bg;
-    document.documentElement.style.background = document.body.style.background = tone.bg;
-    for (const strip of strips.current) strip.style.backgroundColor = tone.bg;
+    if (meta) meta.content = seen;
+    document.documentElement.style.background = document.body.style.background = seen;
+    for (const strip of strips.current) strip.style.backgroundColor = seen;
     return () => {
       if (meta && app) meta.content = app;
       document.documentElement.style.background = document.body.style.background = "";
     };
-  }, [tone.bg]);
-  const light = prefs?.light ?? 100;
-  const contrast = prefs?.contrast ?? 100;
+  }, [seen]);
   return (
     <div
       role="dialog"
