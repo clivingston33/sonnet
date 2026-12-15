@@ -5780,7 +5780,8 @@ export default function Page() {
         {saving === "failing" && (
           <p
             role="status"
-            className="fixed top-[max(12px,env(safe-area-inset-top))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#5a2320] px-5 py-2 text-[13px] shadow-2xl md:left-[calc(50%+110px)]"
+            // As wide as its text, up to the screen's width: without `w-max` a box that starts at the middle gets half the screen.
+            className="fixed top-[max(12px,env(safe-area-inset-top))] left-1/2 z-50 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-[20px] bg-[#5a2320] px-5 py-2 text-center text-[13px] text-balance shadow-2xl md:left-[calc(50%+110px)]"
           >
             Can’t reach the server. Your changes will be saved when it’s back.
           </p>

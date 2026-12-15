@@ -216,22 +216,33 @@ function Shell({
     turnRef.current = onTurn;
   });
   const [swiped] = useState(() => swipe((by) => turnRef.current?.(by)));
-  // The browser's own bars take the page's colour. Older Safari reads it from theme-color; newer
-  // Safari ignores that and looks at the background of the document itself, behind this screen.
+  // The browser's own bars take the page's colour. Older Safari reads it from theme-color. Safari
+  // 26 reads the colour of whatever is pinned at each edge of the window, and of something as big
+  // as the window (this screen) only once. A strip pinned along an edge it keeps reading, so each
+  // edge has one: 12px, the page's colour, and faint enough (12%) not to be seen. They stay for
+  // as long as the book is open; only their colour changes.
+  // https://adaptv.tudu.dev/blog/ios-26-browser-bar-tint
+  const strips = useRef<HTMLElement[]>([]);
+  useEffect(() => {
+    strips.current = ["top", "bottom"].map((edge) => {
+      const strip = document.createElement("div");
+      strip.style.cssText = `position:fixed;${edge}:0;left:0;right:0;height:12px;pointer-events:none;opacity:.12;z-index:2147483647`;
+      document.body.append(strip);
+      return strip;
+    });
+    return () => strips.current.forEach((strip) => strip.remove());
+  }, []);
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     const app = meta?.content;
     if (meta) meta.content = tone.bg;
     document.documentElement.style.background = document.body.style.background = tone.bg;
+    for (const strip of strips.current) strip.style.backgroundColor = tone.bg;
     return () => {
       if (meta && app) meta.content = app;
       document.documentElement.style.background = document.body.style.background = "";
     };
   }, [tone.bg]);
-  // ponytail: Safari takes the colour when the book opens and keeps it, so a colour changed while
-  // reading shows in its bars the next time the book is opened. Tried without effect: slivers
-  // pinned to the edges in the new colour, and unpinning this screen for a moment. Needs an
-  // iPhone or the iOS Simulator to work out what makes Safari look again.
   const light = prefs?.light ?? 100;
   const contrast = prefs?.contrast ?? 100;
   return (
