@@ -220,10 +220,12 @@ function Shell({
   // 26 reads the colour of whatever is pinned at each edge of the window, and of something as big
   // as the window (this screen) only once. A strip pinned along an edge it keeps reading, so each
   // edge has one: 12px, the page's colour, and faint enough (12%) not to be seen. They stay for
-  // as long as the book is open; only their colour changes.
+  // as long as the book is open; only their colour changes. The home-screen app has no browser
+  // bars and draws the page under the status bar, so there the strips would only show.
   // https://adaptv.tudu.dev/blog/ios-26-browser-bar-tint
   const strips = useRef<HTMLElement[]>([]);
   useEffect(() => {
+    if (matchMedia("(display-mode: standalone)").matches) return;
     strips.current = ["top", "bottom"].map((edge) => {
       const strip = document.createElement("div");
       strip.style.cssText = `position:fixed;${edge}:0;left:0;right:0;height:12px;pointer-events:none;opacity:.12;z-index:2147483647`;
