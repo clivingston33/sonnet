@@ -216,14 +216,16 @@ function Shell({
     turnRef.current = onTurn;
   });
   const [swiped] = useState(() => swipe((by) => turnRef.current?.(by)));
-  // The browser's own bar (and a phone's status bar, where it follows the page) takes the page's colour.
+  // The browser's own bars take the page's colour. Older Safari reads it from theme-color; newer
+  // Safari ignores that and looks at the background of the document itself, behind this screen.
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (!meta) return;
-    const app = meta.content;
-    meta.content = tone.bg;
+    const app = meta?.content;
+    if (meta) meta.content = tone.bg;
+    document.documentElement.style.background = document.body.style.background = tone.bg;
     return () => {
-      meta.content = app;
+      if (meta && app) meta.content = app;
+      document.documentElement.style.background = document.body.style.background = "";
     };
   }, [tone.bg]);
   const light = prefs?.light ?? 100;
