@@ -16,8 +16,9 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   // app/icon.svg is served at /icon.svg; it has to be named here because `icons` replaces Next's own link.
   icons: { icon: { url: "/icon.svg", type: "image/svg+xml" }, apple: "/apple-touch-icon.png" },
-  // "default": the page starts below the phone's status bar instead of running underneath it.
-  appleWebApp: { capable: true, title: "Sonnet", statusBarStyle: "default" },
+  // "black-translucent": the page runs under the phone's status bar, so that takes the page's own
+  // colour (a sepia book, say). Everything at the top of the screen pads itself clear of it.
+  appleWebApp: { capable: true, title: "Sonnet", statusBarStyle: "black-translucent" },
 };
 // `cover` lets the app paint to the screen edges; it pads itself clear of notches and home bars.
 // minimumScale: the page already fits the screen, so there is nothing to zoom out to.

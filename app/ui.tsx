@@ -270,7 +270,7 @@ export function Sheet({
       aria-label={label}
       onClick={onClose}
       // Covers the whole window; the sidebar floats above it, and the sheet is centred in the space beside it.
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 backdrop-blur-2xl md:pl-[221px]"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl md:pl-[221px]"
     >
       <div onClick={(e) => e.stopPropagation()} className={`relative ${className}`}>
         {children}

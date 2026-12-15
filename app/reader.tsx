@@ -303,6 +303,13 @@ function Shell({
         <span className="truncate">{status ?? book.author}</span>
         <span>{Math.round((book.progress ?? 0) * 100)}%</span>
       </p>
+      {/* The phone's status bar is drawn over the page in white: on a light page it gets a shade behind it. */}
+      {tone.fg[1] < "8" && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-[env(safe-area-inset-top)] bg-gradient-to-b from-black/45 to-transparent"
+        />
+      )}
       {/* Lighting, over everything and out of the pointer's way: a warm cast and paper grain. */}
       {!!prefs?.warmth && (
         <div

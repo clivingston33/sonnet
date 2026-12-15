@@ -5365,7 +5365,7 @@ export default function Page() {
           />
         )}
         <aside
-          className={`my-[9px] mt-[13px] ml-[9px] flex w-[212px] shrink-0 flex-col rounded-2xl border border-white/10 bg-[#1b1b1b] max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:transition-transform md:relative md:z-[41] ${navOpen ? "" : "max-md:-translate-x-[240px]"}`}
+          className={`my-[9px] mt-[13px] ml-[9px] flex w-[212px] shrink-0 flex-col rounded-2xl border border-white/10 bg-[#1b1b1b] max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:mt-[max(13px,env(safe-area-inset-top))] max-md:mb-[max(9px,env(safe-area-inset-bottom))] max-md:transition-transform md:relative md:z-[41] ${navOpen ? "" : "max-md:-translate-x-[240px]"}`}
         >
           <nav className="grow overflow-y-auto px-[9px] pt-[13px]">
             {TOP_NAV.map((n) => navButton(n.id, n.label, n.icon))}
@@ -5607,7 +5607,7 @@ export default function Page() {
 
           {isShelf && (
             <>
-              <div className="fixed top-[13px] right-[10px] z-10">
+              <div className="fixed top-[max(13px,env(safe-area-inset-top))] right-[10px] z-10">
                 <Popover
                   label="View options"
                   buttonClass="flex h-[37px] w-[50px] items-center justify-center gap-[2px] rounded-full border border-white/10 bg-[#1e1e1e] hover:bg-[#2a2a2a] aria-expanded:bg-[#4a4a4a]"
@@ -5780,7 +5780,7 @@ export default function Page() {
         {saving === "failing" && (
           <p
             role="status"
-            className="fixed top-3 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#5a2320] px-5 py-2 text-[13px] shadow-2xl md:left-[calc(50%+110px)]"
+            className="fixed top-[max(12px,env(safe-area-inset-top))] left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#5a2320] px-5 py-2 text-[13px] shadow-2xl md:left-[calc(50%+110px)]"
           >
             Can’t reach the server. Your changes will be saved when it’s back.
           </p>
