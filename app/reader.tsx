@@ -223,18 +223,10 @@ function Shell({
     const app = meta?.content;
     if (meta) meta.content = tone.bg;
     document.documentElement.style.background = document.body.style.background = tone.bg;
-    // Safari picks the colour up once and then only looks again when something pinned to the edge of
-    // the screen appears. So each colour brings its own slivers at the top and bottom edges, put
-    // there a moment after the last ones went. (The delay is what makes Safari look; see WebKit bug 333402.)
-    const strips = ["top", "bottom"].map((edge) => {
-      const strip = document.createElement("div");
-      strip.style.cssText = `position:fixed;left:0;right:0;${edge}:-8px;height:12px;z-index:46;pointer-events:none;background-color:${tone.bg}`;
-      return strip;
-    });
-    const timer = setTimeout(() => document.body.append(...strips), 500);
+    // Safari takes the colour when the book opens and keeps it: a change of page colour made while
+    // reading shows in its bars the next time the book is opened. (Pinned slivers in the new colour
+    // did not make it look again, and showed as a line.)
     return () => {
-      clearTimeout(timer);
-      strips.forEach((strip) => strip.remove());
       if (meta && app) meta.content = app;
       document.documentElement.style.background = document.body.style.background = "";
     };
