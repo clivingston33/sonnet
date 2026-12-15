@@ -5,6 +5,14 @@
  */
 export const CHANGES: { version: string; items: [title: string, text: string][] }[] = [
   {
+    version: "0.1.8",
+    items: [
+      ["Settings in pages", "On a phone, settings open as a list; each row opens its own page."],
+      ["Family codes work once", "A code changes each time someone joins, and New Code replaces it whenever you like."],
+      ["The page colour reaches the top of your phone", "In the home-screen app, the status bar takes the colour of the page you are reading."],
+    ],
+  },
+  {
     version: "0.1.7",
     items: [
       ["Swipes and taps on iPhone and iPad", "Books turn with a swipe or a tap on either side of the page, and selecting text brings up the highlight toolbar."],
