@@ -4712,6 +4712,36 @@ function SignIn({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Says the server can't be reached. Swiped up, it stays away until the next outage. */
+function OfflinePill() {
+  const [gone, setGone] = useState(false);
+  const [dy, setDy] = useState(0);
+  const from = useRef<number | null>(null);
+  if (gone) return null;
+  const release = () => {
+    from.current = null;
+    if (dy < -16) setGone(true);
+    else setDy(0);
+  };
+  return (
+    <p
+      role="status"
+      // `touch-none`: the swipe is ours, not the page's scroll.
+      className="fixed top-[max(8px,env(safe-area-inset-top))] left-1/2 z-50 w-max max-w-[calc(100%-24px)] touch-none truncate rounded-full bg-[#5a2320] px-3.5 py-1 text-[12px] shadow-2xl select-none md:left-[calc(50%+110px)] md:px-4 md:py-1.5 md:text-[13px]"
+      style={{ translate: `-50% ${dy}px`, opacity: 1 + dy / 48 }}
+      onPointerDown={(e) => {
+        from.current = e.clientY;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => from.current !== null && setDy(Math.min(0, e.clientY - from.current))}
+      onPointerUp={release}
+      onPointerCancel={release}
+    >
+      Can’t reach the server<span className="max-sm:hidden">. Your changes will be saved when it’s back</span>
+    </p>
+  );
+}
+
 export default function Page() {
   const [s, setS] = useState(INITIAL);
   const [auth, setAuth] = useState<Account | "loading" | "signin" | "offline">("loading");
@@ -4721,6 +4751,7 @@ export default function Page() {
   const synced = useRef(INITIAL); // the state the server is known to have
   const latest = useRef(INITIAL);
   const sending = useRef(false);
+  const failures = useRef(0); // saves in a row that didn't get through
   const merges = useRef<((state: Saved) => Saved)[]>([]); // server-side changes that arrived mid-save
   const [view, setView] = useState("home"); // nav id, or `c:<collection id>`
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -4835,18 +4866,32 @@ export default function Page() {
           for (const [day, seconds] of Object.entries(carried.time!)) log[day] = (log[day] ?? 0) + seconds;
           return { ...state, log };
         });
+      failures.current = 0;
       setSaving("ok");
       setSavedAt(Date.now());
     } catch {
       // Kept on the device, so closing the app offline doesn't lose it.
       savePending(userId.current, batch);
-      setSaving("failing");
+      // One miss is a phone waking up or changing networks; the retry says whether the server is really gone.
+      if (++failures.current > 1) setSaving("failing");
       setTimeout(flush, 5000);
     } finally {
       sending.current = false;
     }
     if (latest.current !== snapshot) flush();
   };
+  // Opened from the device's copy with nothing to send: no save will ever say the server is back, so ask.
+  useEffect(() => {
+    if (saving !== "failing") return;
+    const timer = setInterval(() => {
+      if (!mergeBatch(carry.current, diff(synced.current, latest.current)))
+        fetch("/api/social").then(
+          () => setSaving("ok"),
+          () => {},
+        );
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [saving]);
   useEffect(() => {
     latest.current = s;
     if (!loaded) return;
@@ -5777,15 +5822,7 @@ export default function Page() {
             </div>
           </div>
         )}
-        {saving === "failing" && (
-          <p
-            role="status"
-            // As wide as its text, up to the screen's width: without `w-max` a box that starts at the middle gets half the screen.
-            className="fixed top-[max(12px,env(safe-area-inset-top))] left-1/2 z-50 w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-[20px] bg-[#5a2320] px-5 py-2 text-center text-[13px] text-balance shadow-2xl md:left-[calc(50%+110px)]"
-          >
-            Can’t reach the server. Your changes will be saved when it’s back.
-          </p>
-        )}
+        {saving === "failing" && <OfflinePill />}
         {job && (
           <ImportPanel
             {...job}
