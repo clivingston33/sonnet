@@ -36,6 +36,41 @@ body {
   scrollbar-width: none;
 }
 
+/* The reader's side panel comes in from its edge and goes back to it, on the curve iOS sheets move with. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.97);
+  }
+}
+@keyframes panel-out {
+  to {
+    opacity: 0;
+    transform: translateX(28px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes panel-out {
+    to {
+      opacity: 0;
+    }
+  }
+}
+.panel-in {
+  transform-origin: right center;
+  animation: panel-in 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.panel-out {
+  transform-origin: right center;
+  animation: panel-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
 /* The bouncing bars beside the chapter that is playing. */
 @keyframes eq {
   0%,

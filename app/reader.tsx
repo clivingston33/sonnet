@@ -139,7 +139,7 @@ export async function pdfCover(file: Blob) {
   return cover;
 }
 
-type Touched = { changedTouches: ArrayLike<{ clientX: number; clientY: number }> };
+type Touched = { changedTouches: ArrayLike<{ identifier: number; clientX: number; clientY: number }> };
 /**
  * Touch handlers that call `turn` for a sideways swipe: 1 when the finger moves left (what is
  * on the right comes in), -1 when it moves right. Up-and-down movement is left to scrolling.
@@ -148,10 +148,12 @@ function swipe(turn: (by: -1 | 1) => void) {
   let x = 0;
   let y = 0;
   let live = false; // a touch is down and has not turned the page yet
+  let finger = 0; // which touch: a thumb resting on the glass moves too, and is not the swipe
   const check = (e: Touched) => {
-    if (!live) return;
-    const dx = e.changedTouches[0].clientX - x;
-    const dy = e.changedTouches[0].clientY - y;
+    const touch = Array.from(e.changedTouches).find((t) => t.identifier === finger);
+    if (!live || !touch) return;
+    const dx = touch.clientX - x;
+    const dy = touch.clientY - y;
     if (Math.abs(dx) < 40 || Math.abs(dx) < 2 * Math.abs(dy)) return;
     live = false;
     turn(dx < 0 ? 1 : -1);
@@ -160,6 +162,7 @@ function swipe(turn: (by: -1 | 1) => void) {
     start: (e: Touched) => {
       x = e.changedTouches[0].clientX;
       y = e.changedTouches[0].clientY;
+      finger = e.changedTouches[0].identifier;
       live = true;
     },
     // Checked while the finger moves as well as when it lifts: some phones take the gesture over
@@ -229,6 +232,14 @@ function Shell({
     turnRef.current = onTurn;
   });
   const [swiped] = useState(() => swipe((by) => turnRef.current?.(by)));
+  // The panel stays on the page while it slides away, still showing what it last held.
+  const kept = useRef(panel);
+  useEffect(() => {
+    if (panel) kept.current = panel;
+  });
+  const [panelUp, setPanelUp] = useState(!!panel);
+  if (panel && !panelUp) setPanelUp(true);
+  const side = panel ?? kept.current;
   // The browser's own bars take the page's colour. Older Safari reads it from theme-color. Safari
   // 26 reads the colour of whatever is pinned at each edge of the window, and of something as big
   // as the window (this screen) only once. A strip pinned along an edge it keeps reading, so each
@@ -320,16 +331,21 @@ function Shell({
               />
             </button>
           ))}
-        {panel && (
+        {/* A click or tap anywhere off the panel puts it away, and goes no further. */}
+        {panel && <div className="absolute inset-0 z-[9]" onClick={onPanelClose} />}
+        {panelUp && side && (
           // A floating rounded card, like the app's sidebar.
-          <aside className="absolute inset-y-0 right-[9px] z-10 mb-[9px] flex w-[300px] max-w-[calc(100%-18px)] flex-col rounded-2xl border border-white/10 bg-[#1b1b1b] text-[#f2f2f2] shadow-2xl">
+          <aside
+            className={`absolute inset-y-0 right-[9px] z-10 mb-[9px] flex w-[300px] max-w-[calc(100%-18px)] flex-col rounded-2xl border border-white/10 bg-[#1b1b1b] text-[#f2f2f2] shadow-2xl ${panel ? "panel-in" : "panel-out"}`}
+            onAnimationEnd={(e) => e.target === e.currentTarget && !panel && setPanelUp(false)}
+          >
             <div className="flex items-center justify-between pt-[13px] pr-[9px] pb-[7px] pl-4">
-              <h3 className="text-[13.500px] font-bold">{panel.title}</h3>
+              <h3 className="text-[13.500px] font-bold">{side.title}</h3>
               <button aria-label="Close panel" onClick={onPanelClose} className={iconButton}>
                 <Icon name="x" className="size-4" />
               </button>
             </div>
-            <div className="min-h-0 grow overflow-y-auto px-[9px] pb-[9px]">{panel.body}</div>
+            <div className="min-h-0 grow overflow-y-auto px-[9px] pb-[9px]">{side.body}</div>
           </aside>
         )}
       </div>
@@ -600,7 +616,8 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
   const rendition = useRef<Rendition | null>(null);
   const selectedIn = useRef<Contents | null>(null);
   const [toc, setToc] = useState<NavItem[]>([]);
-  const [at, setAt] = useState<{ cfi: string; href: string } | null>(null);
+  // Where the reader is: `index` is the chapter's place in the book, `page` the screen within the chapter.
+  const [at, setAt] = useState<{ cfi: string; href: string; index: number; page: number } | null>(null);
   const [panel, setPanel] = useState<"Contents" | "Bookmarks" | "Highlights" | "Search" | "Definition" | null>(null);
   const [defined, setDefined] = useState<Defined | null>(null);
   // The toolbar beside selected text or a tapped highlight, with where on the screen that is.
@@ -610,7 +627,15 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
   const [found, setFound] = useState<Found[] | "searching" | null>(null);
   const [broken, setBroken] = useState(false);
   const [ready, setReady] = useState(false); // the first page is on screen
-  const [pages, setPages] = useState(0); // how many screens the book is cut into, once counted
+  // Page numbers. A chapter that has been on screen is known to be so many screens long (`screens`).
+  // The rest are estimated from how much text they hold (`lengths`, in 1200-letter stretches, once
+  // the book is measured) and how many screens such a stretch fills here (`scale`).
+  const [lengths, setLengths] = useState<number[] | null>(null);
+  const screens = useRef(new Map<number, number>());
+  const scale = useRef(0);
+  const turning = useRef(0); // a page turn is under way until this time at the latest
+  const place = useRef<string>(undefined); // where the reader got to themselves, as a CFI
+  const holding = useRef(false); // the window is changing size: the page will be laid out again at `place`
   const bookmarks = book.bookmarks ?? [];
   const highlights = book.highlights ?? [];
 
@@ -644,9 +669,12 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
   /** `by` is a side of the page (1 = right): a tap, click, swipe or arrow key towards it. */
   const turnBy = (by: -1 | 1) => {
     const r = rendition.current;
-    if (!r) return;
-    if (by * (rtlRef.current ? -1 : 1) > 0) r.next();
-    else r.prev();
+    // One turn at a time. A new chapter takes a moment to come; swipes made while waiting for it
+    // used to queue up behind it and then all happen, two or three pages at once.
+    if (!r || Date.now() < turning.current) return;
+    holding.current = false; // the reader moved: this is their place now
+    turning.current = Date.now() + 1500; // in case epub.js never says the turn is done
+    (by * (rtlRef.current ? -1 : 1) > 0 ? r.next() : r.prev()).finally(() => (turning.current = 0));
   };
 
   useEffect(() => {
@@ -660,7 +688,7 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
     };
     // Loaded on demand: epub.js touches `window` when imported.
     import("epubjs")
-      .then(({ default: ePub }) => {
+      .then(({ default: ePub, EpubCFI }) => {
         if (cancelled) return;
         // The URL has no .epub extension to sniff, so say what it is.
         const opened = ePub(src(book), { openAs: "epub" });
@@ -684,14 +712,14 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
         // A turned phone reports its new size in steps, and epub.js lays the chapter out at the
         // first of them, which left the view between two pages. Once the size has settled the
         // chapter is laid out again, at the place that was being read.
-        let anchor: string | undefined;
         sized = new ResizeObserver(() => {
-          anchor ??= r.location?.start.cfi;
+          holding.current = true;
           clearTimeout(settle);
           settle = setTimeout(() => {
             (r as unknown as { resize(): void }).resize();
-            if (anchor) r.display(anchor);
-            anchor = undefined;
+            const done = () => (holding.current = false);
+            if (place.current) r.display(place.current).then(done, done);
+            else done();
           }, 300);
         });
         sized.observe(stage.current!);
@@ -794,7 +822,21 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
         r.on("relocated", (where: Location) => {
           // Chapter position plus the page within it: close enough without indexing the whole book.
           const { index, cfi, href, displayed } = where.start;
-          setAt({ cfi, href });
+          // The reader's place moves only when they do. A page laid out again for a new window size
+          // holds the place but seldom starts at it; taking the page's start as the place each time
+          // slid the book back a little with every change of size.
+          const order = new EpubCFI();
+          const here = place.current;
+          const shown = !!here && order.compare(here, cfi) >= 0 && order.compare(here, where.end.cfi) < 0;
+          if (!here || !(holding.current || shown)) place.current = cfi;
+          // The chapter is a different number of screens than it was: the text size or the window
+          // changed, so what was counted for the other chapters no longer holds either.
+          if ((screens.current.get(index) ?? displayed.total) !== displayed.total) {
+            screens.current.clear();
+            scale.current = 0;
+          }
+          screens.current.set(index, displayed.total);
+          setAt({ cfi, href, index, page: displayed.page });
           setPop(null);
           onPatch({
             cfi,
@@ -805,7 +847,7 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
         });
         opened.loaded.navigation.then((nav) => cancelled || setToc(nav.toc));
         highlights.forEach(draw);
-        // Page numbers need the whole book measured once; the result is kept in this browser.
+        // Page numbers need the whole book's text measured once; the result is kept in this browser.
         const saved = `pages:${book.id}`;
         opened.ready
           .then(() => {
@@ -819,7 +861,11 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
               }
             });
           })
-          .then(() => cancelled || setPages(opened.locations.length()))
+          .then(() => {
+            const per: number[] = Array(opened.spine.last().index + 1).fill(0);
+            for (const cfi of JSON.parse(opened.locations.save()) as string[]) per[opened.spine.get(cfi).index]++;
+            if (!cancelled) setLengths(per);
+          })
           .catch(() => {}); // no page numbers; the percentage still shows
         return r.display(book.cfi).then(() => cancelled || setReady(true));
       })
@@ -856,8 +902,20 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
   const chapterName =
     chapters.find(({ item }) => at && item.href.split("#")[0].endsWith(at.href))?.item.label.trim() ??
     "Bookmark";
+  // The page number is the screens of every chapter before this one, plus the screen within it:
+  // so it goes up by exactly one with each turn, which a count of letters could not promise.
+  let pageLine = "";
+  if (at && lengths) {
+    if (!scale.current && lengths[at.index] >= 3) scale.current = screens.current.get(at.index)! / lengths[at.index];
+    const each = lengths.map(
+      (length, i) => screens.current.get(i) ?? Math.max(1, Math.round(length * (scale.current || 1))),
+    );
+    const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
+    pageLine = `Page ${sum(each.slice(0, at.index)) + at.page} of ${sum(each)}`;
+  }
   const marked = bookmarks.find((b) => b.at === at?.cfi);
   const go = (cfi: string) => {
+    holding.current = false;
     rendition.current?.display(cfi);
     if (window.innerWidth < 768) setPanel(null);
   };
@@ -1044,14 +1102,7 @@ function EpubView({ book, prefs, onPrefs, onPatch, onClose, online }: Props) {
       onPanelClose={() => setPanel(null)}
       tone={toneOf(prefs)}
       // "Bookmark" is only the fallback label for bookmarks made outside any chapter.
-      status={[
-        chapterName === "Bookmark" ? "" : chapterName,
-        at && pages
-          ? `Page ${Number(epub.current?.locations.locationFromCfi(at.cfi) ?? 0) + 1} of ${pages}`
-          : "",
-      ]
-        .filter(Boolean)
-        .join(" · ")}
+      status={[chapterName === "Bookmark" ? "" : chapterName, pageLine].filter(Boolean).join(" · ")}
       onTurn={turnBy}
       controls={
         <>
