@@ -5,6 +5,17 @@
  */
 export const CHANGES: { version: string; items: [title: string, text: string][] }[] = [
   {
+    version: "0.1.9",
+    items: [
+      ["More in a definition", "Example sentences, similar words, and a button to hear the word said."],
+      ["Page numbers that count pages", "The number goes up by one with every turn."],
+      ["One swipe, one page", "Swiping while a chapter loads no longer skips ahead, and your place holds when the window changes size."],
+      ["Panels that slide", "Contents, Search and the other panels glide in and out, and a tap outside closes them."],
+      ["Highlighting on a phone", "The highlight toolbar keeps to the far edge of the screen, clear of the phone’s own menu."],
+      ["A quieter offline notice", "A small pill, shown only when the server really is out of reach. Swipe it up to dismiss it."],
+    ],
+  },
+  {
     version: "0.1.8",
     items: [
       ["Settings in pages", "On a phone, settings open as a list; each row opens its own page."],
